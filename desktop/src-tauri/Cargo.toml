@@ -1,0 +1,16 @@
+[package]
+name = "ant-trader-desktop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ant-trader = { path = "../.." }
+tauri = { version = "2", features = [] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+ant-core = { git = "https://github.com/JustLabs-th/ant-core", rev = "b1af3aa57d721b54cdc4527d7a5d1ade356f68ac" }
+anyhow = "1"
+tokio = { version = "1", features = ["sync"] }

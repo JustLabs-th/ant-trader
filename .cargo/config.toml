@@ -1,0 +1,3 @@
+[net]
+# ant-core is a private GitHub repository; use the git CLI credentials.
+git-fetch-with-cli = true

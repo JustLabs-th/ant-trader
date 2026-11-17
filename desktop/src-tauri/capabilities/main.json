@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The local replay workspace; no shell or filesystem plugins.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

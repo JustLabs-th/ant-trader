@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Ant Trader",
+  "version": "0.1.0",
+  "identifier": "th.justlabs.ant-trader",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{"label": "main", "title": "Ant Trader", "width": 1440, "height": 960, "minWidth": 900, "minHeight": 680, "backgroundColor": "#111411"}],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {"active": true, "targets": ["app"], "icon": []}
+}

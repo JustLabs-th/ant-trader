@@ -12,10 +12,20 @@ fn strategy() -> Strategy {
 }
 
 fn candles() -> [Candle; 5] {
-    let prices = [(10.0, 10.0), (10.0, 10.0), (10.0, 12.0), (20.0, 9.0), (8.0, 8.0)];
+    let prices = [
+        (10.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 12.0),
+        (20.0, 9.0),
+        (8.0, 8.0),
+    ];
     std::array::from_fn(|index| {
         let (open, close) = prices[index];
-        Candle { closed_at_ms: (index as u64 + 1) * 1_000, open, close }
+        Candle {
+            closed_at_ms: (index as u64 + 1) * 1_000,
+            open,
+            close,
+        }
     })
 }
 
@@ -24,12 +34,21 @@ fn fills_at_next_open_and_accounts_for_costs() {
     let result = replay(&candles(), strategy(), 200.0).unwrap();
     assert_eq!(result.evaluations[2].decision, Decision::Signal(Side::Buy));
     match result.executions.as_slice() {
-        [
-            Execution::Filled { side: Side::Buy, signal_at_ms: 3_000, fill_candle_closed_at_ms: 4_000,
-                price: buy, quantity, fee: buy_fee },
-            Execution::Filled { side: Side::Sell, signal_at_ms: 4_000, fill_candle_closed_at_ms: 5_000,
-                price: sell, fee: sell_fee, .. },
-        ] => {
+        [Execution::Filled {
+            side: Side::Buy,
+            signal_at_ms: 3_000,
+            fill_candle_closed_at_ms: 4_000,
+            price: buy,
+            quantity,
+            fee: buy_fee,
+        }, Execution::Filled {
+            side: Side::Sell,
+            signal_at_ms: 4_000,
+            fill_candle_closed_at_ms: 5_000,
+            price: sell,
+            fee: sell_fee,
+            ..
+        }] => {
             assert!((buy - 20.2).abs() < 1e-9);
             assert!((sell - 7.92).abs() < 1e-9);
             assert!((buy_fee - 1.0).abs() < 1e-9);
@@ -50,9 +69,15 @@ fn last_signal_is_pending_and_never_fills_on_its_own_candle() {
 #[test]
 fn cash_limit_and_duplicate_candles_are_checked() {
     let result = replay(&candles(), strategy(), 100.0).unwrap();
-    assert!(matches!(result.executions.as_slice(), [Execution::InsufficientCash { .. }]));
+    assert!(matches!(
+        result.executions.as_slice(),
+        [Execution::InsufficientCash { .. }]
+    ));
     assert_eq!(result.cash, 100.0);
     let mut input = candles();
     input[1] = input[0];
-    assert_eq!(replay(&input, strategy(), 100.0).unwrap_err(), ReplayError::NonIncreasingTime(1));
+    assert_eq!(
+        replay(&input, strategy(), 100.0).unwrap_err(),
+        ReplayError::NonIncreasingTime(1)
+    );
 }
