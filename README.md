@@ -23,4 +23,9 @@ The Rust backend supplies structured market snapshots. The Tauri frontend render
 
 ## Status
 
-Repository initialized. The application, exchange adapter, and Ant Core integration are pending.
+The first Rust crate implements historical replay for a long-only EMA crossover. It records each candle evaluation, fills at the next candle's open with configured slippage and fees, and leaves a final unfilled signal pending. The command-line demo uses embedded synthetic candles. Live market data, a persistent journal, Ant Core tools and skills, and the Tauri app are pending.
+
+```sh
+cargo run --locked
+cargo test --locked
+```
