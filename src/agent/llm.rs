@@ -6,15 +6,14 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ant_core::{
-    tools::parse_input,
-    Agent, AgentConfig, CancellationToken, ModelClient, PermissionDecision, PermissionHandler,
-    PermissionRequest, Tool, ToolContext, ToolError, ToolRegistry,
+    tools::parse_input, Agent, AgentConfig, CancellationToken, ModelClient, PermissionDecision,
+    PermissionHandler, PermissionRequest, Tool, ToolContext, ToolError, ToolRegistry,
 };
 use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
-use super::{DeciderInfo, DecisionReply, Decider, Proposal};
+use super::{Decider, DeciderInfo, DecisionReply, Proposal};
 
 pub const PROMPT_VERSION: &str = "agent-trader-v1";
 pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
@@ -50,8 +49,8 @@ pub fn client_from_ant_settings(model: Option<String>) -> Result<(Arc<dyn ModelC
     let user = std::env::var_os("HOME")
         .map(std::path::PathBuf::from)
         .map(|home| home.join(".ant").join("settings.json"));
-    let settings =
-        ant_core::load_settings_files(user.as_deref(), &[]).context("could not read Ant settings")?;
+    let settings = ant_core::load_settings_files(user.as_deref(), &[])
+        .context("could not read Ant settings")?;
     let chosen = ant_core::default_client(&settings)
         .context("no model credentials; set ANTHROPIC_API_KEY or configure a provider in Ant")?;
     let model = model
@@ -82,7 +81,13 @@ impl LlmDecider {
         config.system_prompt = SYSTEM_PROMPT.to_owned();
         config.max_tokens = 2_048;
         config.max_steps = 3;
-        let agent = Agent::new(client, tools, Arc::new(NoPrompts), ToolContext::new(cwd), config);
+        let agent = Agent::new(
+            client,
+            tools,
+            Arc::new(NoPrompts),
+            ToolContext::new(cwd),
+            config,
+        );
         Self { agent, slot, model }
     }
 }
@@ -102,7 +107,10 @@ impl Decider for LlmDecider {
         *lock(&self.slot) = None;
         let message = serde_json::to_string(context).context("could not encode context")?;
         let (events, _receiver) = tokio::sync::mpsc::unbounded_channel();
-        let outcome = self.agent.run_turn(&message, &events, &CancellationToken::new()).await;
+        let outcome = self
+            .agent
+            .run_turn(&message, &events, &CancellationToken::new())
+            .await;
         let usage = self.agent.total_usage();
         outcome.map_err(|e| anyhow!(ant_core::error_chain(&e)))?;
         let proposal = lock(&self.slot)
@@ -172,7 +180,11 @@ impl Tool for SubmitDecision {
     }
 
     fn summarize(&self, input: &Value) -> String {
-        input.get("action").and_then(Value::as_str).unwrap_or("?").to_owned()
+        input
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or("?")
+            .to_owned()
     }
 
     async fn call(&self, input: Value, _ctx: &ToolContext) -> Result<String, ToolError> {
@@ -204,9 +216,17 @@ mod tests {
     #[tokio::test]
     async fn submit_decision_reaches_the_engine_and_each_candle_starts_fresh() {
         let client = Arc::new(ScriptedClient::new([
-            tool_response("t1", "submit_decision", json!({"action": "buy", "quote_amount": 500.0, "reason": "uptrend"})),
+            tool_response(
+                "t1",
+                "submit_decision",
+                json!({"action": "buy", "quote_amount": 500.0, "reason": "uptrend"}),
+            ),
             text_response("Done."),
-            tool_response("t2", "submit_decision", json!({"action": "hold", "reason": "wait"})),
+            tool_response(
+                "t2",
+                "submit_decision",
+                json!({"action": "hold", "reason": "wait"}),
+            ),
             text_response("Done."),
         ]));
         let mut decider = LlmDecider::new(client.clone(), "test-model");
@@ -214,7 +234,10 @@ mod tests {
         let first = decider.decide(&json!({"bar": 1})).await.unwrap();
         assert_eq!(
             first.proposal,
-            Proposal::Buy { quote_amount: 500.0, reason: "uptrend".into() }
+            Proposal::Buy {
+                quote_amount: 500.0,
+                reason: "uptrend".into()
+            }
         );
         let second = decider.decide(&json!({"bar": 2})).await.unwrap();
         assert!(matches!(second.proposal, Proposal::Hold { .. }));
@@ -228,23 +251,37 @@ mod tests {
 
     #[tokio::test]
     async fn a_turn_without_a_decision_is_an_error() {
-        let client = Arc::new(ScriptedClient::new([text_response("I think we should buy.")]));
+        let client = Arc::new(ScriptedClient::new([text_response(
+            "I think we should buy.",
+        )]));
         let mut decider = LlmDecider::new(client, "test-model");
         let error = decider.decide(&json!({})).await.err().unwrap();
-        assert!(error.to_string().contains("without calling submit_decision"));
+        assert!(error
+            .to_string()
+            .contains("without calling submit_decision"));
     }
 
     #[tokio::test]
     async fn a_second_decision_in_one_turn_is_refused() {
         let client = Arc::new(ScriptedClient::new([
-            tool_response("t1", "submit_decision", json!({"action": "hold", "reason": "flat"})),
-            tool_response("t2", "submit_decision", json!({"action": "sell", "fraction": 1.0, "reason": "changed my mind"})),
+            tool_response(
+                "t1",
+                "submit_decision",
+                json!({"action": "hold", "reason": "flat"}),
+            ),
+            tool_response(
+                "t2",
+                "submit_decision",
+                json!({"action": "sell", "fraction": 1.0, "reason": "changed my mind"}),
+            ),
             text_response("ok"),
         ]));
         let mut decider = LlmDecider::new(client.clone(), "test-model");
         let reply = decider.decide(&json!({})).await.unwrap();
         assert!(matches!(reply.proposal, Proposal::Hold { .. }));
         let last = client.requests().pop().unwrap();
-        assert!(serde_json::to_string(&last).unwrap().contains("already submitted"));
+        assert!(serde_json::to_string(&last)
+            .unwrap()
+            .contains("already submitted"));
     }
 }

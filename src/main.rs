@@ -1,14 +1,14 @@
 use std::{path::PathBuf, process::ExitCode};
 
 use ant_trader::{
+    agent::chat::{ChatEvent, RunChat},
     agent::{
         self, AgentJournal, AgentRequest, AgentTraderConfig, DeciderChoice, Outcome, Progress,
         Proposal, RiskLimits,
     },
-    agent::chat::{ChatEvent, RunChat},
     journal::ReplayJournal,
-    runs,
     market::{MarketCandle, MarketSnapshot, INTERVALS},
+    runs,
     session::{self, ReplayRequest, Source},
     Strategy,
 };
@@ -301,11 +301,19 @@ fn print_summary(journal: &ReplayJournal) {
 
 fn run_agent(args: AgentArgs) -> Result<()> {
     let request = AgentRequest {
-        source: if args.demo { Source::Synthetic } else { Source::BinanceTh },
+        source: if args.demo {
+            Source::Synthetic
+        } else {
+            Source::BinanceTh
+        },
         symbol: args.symbol,
         interval: args.interval,
         limit: args.limit,
-        decider: if args.decider == "baseline" { DeciderChoice::Baseline } else { DeciderChoice::Llm },
+        decider: if args.decider == "baseline" {
+            DeciderChoice::Baseline
+        } else {
+            DeciderChoice::Llm
+        },
         model: args.model,
         config: AgentTraderConfig {
             warmup: args.warmup,
@@ -330,7 +338,11 @@ fn run_agent(args: AgentArgs) -> Result<()> {
     let decisions = agent::decision_count(&request.config, snapshot.candles.len());
     let info = decider.info();
     if json {
-        emit(&Progress::Started { snapshot: &snapshot, decisions, decider: info })?;
+        emit(&Progress::Started {
+            snapshot: &snapshot,
+            decisions,
+            decider: info,
+        })?;
     } else {
         println!(
             "Agent replay | {} | {} {} | {} {} | {} closed candles, {decisions} decisions",
@@ -349,7 +361,9 @@ fn run_agent(args: AgentArgs) -> Result<()> {
         }
     }
 
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
     let mut on_step = |step: &agent::Step| {
         if json {
             // stdout closing (the bridge went away) is not worth failing the run.
@@ -371,7 +385,10 @@ fn run_agent(args: AgentArgs) -> Result<()> {
     }
     .context("agent run completed but journal could not be saved")?;
     if json {
-        emit(&Progress::Finished { journal: &journal, run_id })?;
+        emit(&Progress::Finished {
+            journal: &journal,
+            run_id,
+        })?;
     } else {
         print_agent_summary(&journal);
         println!("Journal: {}", output.display());
@@ -392,7 +409,9 @@ fn ask(dir: &std::path::Path, run: &str, model: Option<String>) -> Result<()> {
     let (client, model) = agent::llm::client_from_ant_settings(model)?;
     let mut chat = RunChat::new(client, model, journal);
     chat.set_history(input.history);
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
     let mut on_event = |event: ChatEvent| {
         let _ = emit(&event);
     };
@@ -439,7 +458,10 @@ fn print_agent_summary(journal: &AgentJournal) {
         let reason = step.proposal.as_ref().map_or("", Proposal::reason);
         let result = match &step.outcome {
             Outcome::Hold => "hold".to_owned(),
-            Outcome::Order { reduced_by_risk_limit: true, .. } => "order (reduced)".to_owned(),
+            Outcome::Order {
+                reduced_by_risk_limit: true,
+                ..
+            } => "order (reduced)".to_owned(),
             Outcome::Order { .. } => "order".to_owned(),
             Outcome::Rejected { reason } => format!("rejected: {reason}"),
             Outcome::Error { message } => format!("error: {message}"),
@@ -457,7 +479,9 @@ fn print_agent_summary(journal: &AgentJournal) {
         "Final equity: {:.2} (start {:.2}) | tokens in {} out {}",
         run.equity,
         run.config.starting_cash,
-        run.usage.input_tokens + run.usage.cache_read_input_tokens + run.usage.cache_creation_input_tokens,
+        run.usage.input_tokens
+            + run.usage.cache_read_input_tokens
+            + run.usage.cache_creation_input_tokens,
         run.usage.output_tokens
     );
 }

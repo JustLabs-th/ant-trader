@@ -20,34 +20,53 @@ struct Scripted {
 
 impl Scripted {
     fn new(replies: impl IntoIterator<Item = Result<Proposal>>) -> Self {
-        Self { replies: replies.into_iter().collect(), seen: Vec::new() }
+        Self {
+            replies: replies.into_iter().collect(),
+            seen: Vec::new(),
+        }
     }
 }
 
 #[async_trait]
 impl Decider for Scripted {
     fn info(&self) -> DeciderInfo {
-        DeciderInfo { kind: "scripted".into(), model: None, prompt_version: "test".into() }
+        DeciderInfo {
+            kind: "scripted".into(),
+            model: None,
+            prompt_version: "test".into(),
+        }
     }
 
     async fn decide(&mut self, context: &Value) -> Result<DecisionReply> {
         self.seen.push(context.clone());
-        let proposal = self
-            .replies
-            .pop_front()
-            .unwrap_or_else(|| Ok(hold()))?;
-        Ok(DecisionReply { proposal, usage: Usage { input_tokens: 10, output_tokens: 2, ..Usage::default() } })
+        let proposal = self.replies.pop_front().unwrap_or_else(|| Ok(hold()))?;
+        Ok(DecisionReply {
+            proposal,
+            usage: Usage {
+                input_tokens: 10,
+                output_tokens: 2,
+                ..Usage::default()
+            },
+        })
     }
 }
 
 fn hold() -> Proposal {
-    Proposal::Hold { reason: "wait".into() }
+    Proposal::Hold {
+        reason: "wait".into(),
+    }
 }
 fn buy(amount: f64) -> Proposal {
-    Proposal::Buy { quote_amount: amount, reason: "test buy".into() }
+    Proposal::Buy {
+        quote_amount: amount,
+        reason: "test buy".into(),
+    }
 }
 fn sell(fraction: f64) -> Proposal {
-    Proposal::Sell { fraction, reason: "test sell".into() }
+    Proposal::Sell {
+        fraction,
+        reason: "test sell".into(),
+    }
 }
 
 fn snapshot(closes: &[f64]) -> MarketSnapshot {
@@ -82,7 +101,11 @@ fn config(warmup: usize) -> AgentTraderConfig {
         window: 3,
         anonymize: false,
         starting_cash: 10_000.0,
-        risk: RiskLimits { max_order_quote: 2_000.0, min_order_quote: 10.0, max_position_fraction: 0.5 },
+        risk: RiskLimits {
+            max_order_quote: 2_000.0,
+            min_order_quote: 10.0,
+            max_position_fraction: 0.5,
+        },
         fee_bps: 10,
         slippage_bps: 0,
     }
@@ -122,7 +145,13 @@ async fn orders_fill_at_the_next_open_and_the_last_one_stays_pending() {
 
     assert_eq!(run.executions.len(), 2);
     match run.executions[0] {
-        Execution::Filled { side, price, quantity, fee, .. } => {
+        Execution::Filled {
+            side,
+            price,
+            quantity,
+            fee,
+            ..
+        } => {
             assert_eq!(side, Side::Buy);
             assert_eq!(price, 100.0); // open of bar 2 = close of bar 1
             assert_eq!(quantity, 10.0);
@@ -131,7 +160,12 @@ async fn orders_fill_at_the_next_open_and_the_last_one_stays_pending() {
         ref other => panic!("{other:?}"),
     }
     match run.executions[1] {
-        Execution::Filled { side, price, quantity, .. } => {
+        Execution::Filled {
+            side,
+            price,
+            quantity,
+            ..
+        } => {
             assert_eq!(side, Side::Sell);
             assert_eq!(price, 120.0);
             assert_eq!(quantity, 5.0);
@@ -150,8 +184,8 @@ async fn orders_fill_at_the_next_open_and_the_last_one_stays_pending() {
 async fn risk_limits_reduce_or_reject_proposals() {
     let data = snapshot(&[100.0; 6]);
     let mut decider = Scripted::new([
-        Ok(sell(1.0)),       // nothing to sell
-        Ok(buy(5.0)),        // below the minimum order
+        Ok(sell(1.0)),        // nothing to sell
+        Ok(buy(5.0)),         // below the minimum order
         Ok(buy(1_000_000.0)), // reduced to the max order
         Ok(buy(f64::NAN)),
         Ok(buy(1_000_000.0)), // reduced by the max position share
@@ -160,16 +194,26 @@ async fn risk_limits_reduce_or_reject_proposals() {
     cfg.risk.max_order_quote = 4_000.0;
     let run = agent::run(&data, cfg, &mut decider).await.unwrap();
     let outcomes: Vec<&Outcome> = run.steps.iter().map(|s| &s.outcome).collect();
-    assert!(matches!(outcomes[0], Outcome::Rejected { reason } if reason.contains("no open position")));
+    assert!(
+        matches!(outcomes[0], Outcome::Rejected { reason } if reason.contains("no open position"))
+    );
     assert!(matches!(outcomes[1], Outcome::Rejected { reason } if reason.contains("minimum")));
     assert_eq!(
         outcomes[2],
-        &Outcome::Order { order: Order::Buy { quote_amount: 4_000.0 }, reduced_by_risk_limit: true }
+        &Outcome::Order {
+            order: Order::Buy {
+                quote_amount: 4_000.0
+            },
+            reduced_by_risk_limit: true
+        }
     );
     assert!(matches!(outcomes[3], Outcome::Rejected { .. }));
     // Equity is 9996 after the fee, half is 4998, the position is worth 4000.
     match outcomes[4] {
-        Outcome::Order { order: Order::Buy { quote_amount }, reduced_by_risk_limit: true } => {
+        Outcome::Order {
+            order: Order::Buy { quote_amount },
+            reduced_by_risk_limit: true,
+        } => {
             assert!((quote_amount - (0.5 * 9_996.0 - 4_000.0)).abs() < 1e-6);
         }
         other => panic!("{other:?}"),
@@ -188,7 +232,9 @@ async fn decider_failures_count_as_hold_and_repeated_failures_stop_the_run() {
     assert!(run.executions.is_empty());
 
     let mut decider = Scripted::new((0..3).map(|_| Err(anyhow!("down"))));
-    let error = agent::run(&data, config(1), &mut decider).await.unwrap_err();
+    let error = agent::run(&data, config(1), &mut decider)
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("3 decider failures"));
     assert_eq!(decider.seen.len(), 3);
 }

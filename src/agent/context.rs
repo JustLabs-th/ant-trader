@@ -33,7 +33,11 @@ pub fn build(
     let mean_volume = visible.iter().map(|c| c.volume).sum::<f64>() / visible.len() as f64;
     let volume = |v: f64| {
         if config.anonymize {
-            if mean_volume > 0.0 { round_sig(v / mean_volume, 4) } else { 0.0 }
+            if mean_volume > 0.0 {
+                round_sig(v / mean_volume, 4)
+            } else {
+                0.0
+            }
         } else {
             round_sig(v, 8)
         }
@@ -48,7 +52,14 @@ pub fn build(
             } else {
                 json!(c.closed_at_ms)
             };
-            json!([when, price(c.open), price(c.high), price(c.low), price(c.close), volume(c.volume)])
+            json!([
+                when,
+                price(c.open),
+                price(c.high),
+                price(c.low),
+                price(c.close),
+                volume(c.volume)
+            ])
         })
         .collect();
 
@@ -124,8 +135,15 @@ pub fn build(
 fn outcome_label(outcome: &Outcome) -> Value {
     match outcome {
         Outcome::Hold => json!("hold"),
-        Outcome::Order { reduced_by_risk_limit, .. } => {
-            json!(if *reduced_by_risk_limit { "order placed, reduced by risk limit" } else { "order placed" })
+        Outcome::Order {
+            reduced_by_risk_limit,
+            ..
+        } => {
+            json!(if *reduced_by_risk_limit {
+                "order placed, reduced by risk limit"
+            } else {
+                "order placed"
+            })
         }
         Outcome::Rejected { reason } => json!(format!("rejected: {reason}")),
         Outcome::Error { .. } => json!("no decision (error)"),
@@ -149,7 +167,10 @@ fn round_sig(value: f64, digits: i32) -> f64 {
 
 fn ema(closes: &[f64], period: usize) -> f64 {
     let weight = 2.0 / (period as f64 + 1.0);
-    closes.iter().skip(1).fold(closes[0], |acc, &c| acc * (1.0 - weight) + c * weight)
+    closes
+        .iter()
+        .skip(1)
+        .fold(closes[0], |acc, &c| acc * (1.0 - weight) + c * weight)
 }
 
 /// Wilder's RSI; `None` until `period + 1` closes exist.
@@ -169,7 +190,11 @@ fn rsi(closes: &[f64], period: usize) -> Option<f64> {
             loss = (loss * (period as f64 - 1.0) + l) / period as f64;
         }
     }
-    Some(if loss == 0.0 { 100.0 } else { 100.0 - 100.0 / (1.0 + gain / loss) })
+    Some(if loss == 0.0 {
+        100.0
+    } else {
+        100.0 - 100.0 / (1.0 + gain / loss)
+    })
 }
 
 /// Mean true range over the last `period` candles.
@@ -179,7 +204,9 @@ fn atr(candles: &[crate::market::MarketCandle], period: usize) -> Option<f64> {
     }
     let ranges = candles.windows(2).map(|w| {
         let prev = w[0].close;
-        (w[1].high - w[1].low).max((w[1].high - prev).abs()).max((w[1].low - prev).abs())
+        (w[1].high - w[1].low)
+            .max((w[1].high - prev).abs())
+            .max((w[1].low - prev).abs())
     });
     let recent: Vec<f64> = ranges.skip(candles.len() - 1 - period).collect();
     Some(recent.iter().sum::<f64>() / period as f64)
@@ -201,7 +228,9 @@ mod tests {
         assert_eq!(rsi(&[1.0, 2.0], 14), None);
         let up: Vec<f64> = (1..=20).map(f64::from).collect();
         assert_eq!(rsi(&up, 14), Some(100.0));
-        let mixed: Vec<f64> = (0..30).map(|i| 100.0 + (f64::from(i) * 0.7).sin() * 5.0).collect();
+        let mixed: Vec<f64> = (0..30)
+            .map(|i| 100.0 + (f64::from(i) * 0.7).sin() * 5.0)
+            .collect();
         let v = rsi(&mixed, 14).unwrap();
         assert!((0.0..=100.0).contains(&v));
     }

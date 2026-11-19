@@ -62,8 +62,13 @@ pub enum Proposal {
         reason: String,
     },
     /// Sell this fraction of the current position, in (0, 1].
-    Sell { fraction: f64, reason: String },
-    Hold { reason: String },
+    Sell {
+        fraction: f64,
+        reason: String,
+    },
+    Hold {
+        reason: String,
+    },
 }
 
 impl Proposal {
@@ -108,10 +113,17 @@ pub enum Order {
 pub enum Outcome {
     Hold,
     /// `reduced_by_risk_limit`: a limit lowered the amount the agent asked for.
-    Order { order: Order, reduced_by_risk_limit: bool },
-    Rejected { reason: String },
+    Order {
+        order: Order,
+        reduced_by_risk_limit: bool,
+    },
+    Rejected {
+        reason: String,
+    },
     /// The decider failed; treated as hold.
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -199,7 +211,14 @@ pub async fn run(
     config: AgentTraderConfig,
     decider: &mut dyn Decider,
 ) -> Result<AgentRun> {
-    run_with(snapshot, config, decider, &mut |_| {}, &CancellationToken::new()).await
+    run_with(
+        snapshot,
+        config,
+        decider,
+        &mut |_| {},
+        &CancellationToken::new(),
+    )
+    .await
 }
 
 /// Like [`run`], reporting each step as it is decided. Cancelling stops the
@@ -215,7 +234,9 @@ pub async fn run_with(
     validate(&config, candles.len())?;
     for (index, c) in candles.iter().enumerate() {
         ensure!(
-            [c.open, c.high, c.low, c.close].iter().all(|v| v.is_finite() && *v > 0.0)
+            [c.open, c.high, c.low, c.close]
+                .iter()
+                .all(|v| v.is_finite() && *v > 0.0)
                 && c.volume.is_finite()
                 && c.volume >= 0.0,
             "invalid candle at index {index}"
@@ -228,7 +249,11 @@ pub async fn run_with(
 
     let fee_rate = f64::from(config.fee_bps) / 10_000.0;
     let slippage = f64::from(config.slippage_bps) / 10_000.0;
-    let mut book = Portfolio { cash: config.starting_cash, quantity: 0.0, cost_basis: 0.0 };
+    let mut book = Portfolio {
+        cash: config.starting_cash,
+        quantity: 0.0,
+        cost_basis: 0.0,
+    };
     let mut steps: Vec<Step> = Vec::new();
     let mut executions = Vec::new();
     let mut pending: Option<(Order, u64)> = None;
@@ -237,13 +262,26 @@ pub async fn run_with(
 
     for (index, candle) in candles.iter().enumerate() {
         if let Some((order, signal_at_ms)) = pending.take() {
-            executions.push(fill(order, signal_at_ms, candle, &mut book, fee_rate, slippage)?);
+            executions.push(fill(
+                order,
+                signal_at_ms,
+                candle,
+                &mut book,
+                fee_rate,
+                slippage,
+            )?);
         }
         if index < config.warmup {
             continue;
         }
 
-        let context = context::build(snapshot, index, &config, &book_view(&book, candle.close), &steps);
+        let context = context::build(
+            snapshot,
+            index,
+            &config,
+            &book_view(&book, candle.close),
+            &steps,
+        );
         let decision = tokio::select! {
             biased;
             () = cancel.cancelled() => bail!("cancelled after {} decisions", steps.len()),
@@ -257,7 +295,13 @@ pub async fn run_with(
             }
             Err(error) => {
                 consecutive_errors += 1;
-                (None, Outcome::Error { message: format!("{error:#}") }, Usage::default())
+                (
+                    None,
+                    Outcome::Error {
+                        message: format!("{error:#}"),
+                    },
+                    Usage::default(),
+                )
             }
         };
         usage.add(&step_usage);
@@ -287,7 +331,10 @@ pub async fn run_with(
 
     let last_close = candles.last().map_or(0.0, |c| c.close);
     let equity = book.equity(last_close);
-    ensure!(equity.is_finite(), "simulation exceeded the supported numeric range");
+    ensure!(
+        equity.is_finite(),
+        "simulation exceeded the supported numeric range"
+    );
     Ok(AgentRun {
         decider: decider.info(),
         config,
@@ -352,7 +399,9 @@ fn check(
                 ));
             }
             Outcome::Order {
-                order: Order::Buy { quote_amount: amount },
+                order: Order::Buy {
+                    quote_amount: amount,
+                },
                 reduced_by_risk_limit: amount < quote_amount,
             }
         }
@@ -364,8 +413,15 @@ fn check(
                 return reject("sell fraction must be in (0, 1]".into());
             }
             // Selling nearly everything closes the position, leaving no dust.
-            let quantity = if fraction >= 0.999 { book.quantity } else { book.quantity * fraction };
-            Outcome::Order { order: Order::Sell { quantity }, reduced_by_risk_limit: false }
+            let quantity = if fraction >= 0.999 {
+                book.quantity
+            } else {
+                book.quantity * fraction
+            };
+            Outcome::Order {
+                order: Order::Sell { quantity },
+                reduced_by_risk_limit: false,
+            }
         }
     }
 }
@@ -409,7 +465,11 @@ fn fill(
             let price = candle.open * (1.0 - slippage);
             let proceeds = quantity * price;
             let fee = proceeds * fee_rate;
-            let share = if book.quantity > 0.0 { quantity / book.quantity } else { 1.0 };
+            let share = if book.quantity > 0.0 {
+                quantity / book.quantity
+            } else {
+                1.0
+            };
             book.cost_basis *= 1.0 - share;
             book.quantity -= quantity;
             if book.quantity <= f64::EPSILON * quantity.max(1.0) {
@@ -460,13 +520,17 @@ pub enum DeciderChoice {
 impl AgentRequest {
     /// Check everything that can be checked before any network request.
     pub fn validate(&self) -> Result<()> {
-        ensure!((1..=1000).contains(&self.limit), "candle limit must be between 1 and 1000");
+        ensure!(
+            (1..=1000).contains(&self.limit),
+            "candle limit must be between 1 and 1000"
+        );
         validate(&self.config, usize::from(self.limit))
     }
 
     /// Blocking: fetches public candles for Binance TH.
     pub fn snapshot(&self) -> Result<MarketSnapshot> {
-        let snapshot = session::fetch_snapshot(self.source, &self.symbol, &self.interval, self.limit)?;
+        let snapshot =
+            session::fetch_snapshot(self.source, &self.symbol, &self.interval, self.limit)?;
         validate(&self.config, snapshot.candles.len())?;
         Ok(snapshot)
     }
@@ -494,7 +558,12 @@ pub struct AgentJournal {
 
 impl AgentJournal {
     pub fn new(snapshot: MarketSnapshot, run: AgentRun) -> Self {
-        Self { schema_version: 1, kind: "agent", snapshot, run }
+        Self {
+            schema_version: 1,
+            kind: "agent",
+            snapshot,
+            run,
+        }
     }
 
     pub fn save(&self, path: &std::path::Path) -> Result<()> {

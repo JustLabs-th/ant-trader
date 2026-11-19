@@ -59,7 +59,9 @@ pub fn fetch_snapshot(
     limit: u16,
 ) -> Result<MarketSnapshot> {
     Ok(match source {
-        Source::BinanceTh => BinanceThClient::new()?.fetch_closed_candles(symbol, interval, limit)?,
+        Source::BinanceTh => {
+            BinanceThClient::new()?.fetch_closed_candles(symbol, interval, limit)?
+        }
         Source::Synthetic => synthetic_snapshot(limit),
     })
 }

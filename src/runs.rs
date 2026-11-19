@@ -89,7 +89,13 @@ pub fn list(dir: &Path) -> Result<Vec<RunEntry>> {
             if journal["kind"] != "agent" {
                 return None;
             }
-            let text = |p: &str| journal.pointer(p).and_then(Value::as_str).unwrap_or("").to_owned();
+            let text = |p: &str| {
+                journal
+                    .pointer(p)
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            };
             let number = |p: &str| journal.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
             Some(RunEntry {
                 id,

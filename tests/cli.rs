@@ -117,11 +117,23 @@ fn baseline_agent_streams_progress_and_saves_its_journal() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("agent.json");
     let output = command()
-        .args(["agent", "--demo", "--decider", "baseline", "--events", "json", "--journal"])
+        .args([
+            "agent",
+            "--demo",
+            "--decider",
+            "baseline",
+            "--events",
+            "json",
+            "--journal",
+        ])
         .arg(&path)
         .output()
         .unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let events: Vec<Value> = String::from_utf8(output.stdout)
         .unwrap()
         .lines()
@@ -148,5 +160,8 @@ fn llm_agent_without_a_terminal_needs_confirmation_or_credentials() {
         .unwrap();
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("credentials") || stderr.contains("--yes"), "{stderr}");
+    assert!(
+        stderr.contains("credentials") || stderr.contains("--yes"),
+        "{stderr}"
+    );
 }
