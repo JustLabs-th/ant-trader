@@ -6,6 +6,14 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+
+// Shown in Settings › About.
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as {
+  version: string;
+};
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -152,6 +160,7 @@ function rustPreview(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), rustPreview()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   clearScreen: false,
   server: {

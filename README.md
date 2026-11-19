@@ -46,6 +46,10 @@ pnpm desktop
 - **Agent** (right, like an order ticket): AI model or EMA baseline, demo or Binance TH candles, candles, cash, max order and max position. **Advanced** holds the model, warmup and context bars, fees, and hiding prices from the model. **Start agent** asks for confirmation with the model request count; **Stop agent** cancels a run, which is then not saved.
 - **Account**: equity, P&L, available cash, position, fills and fees.
 - **Blotter** (bottom): **Decisions** streams the agent's decisions live (side, size, engine result, reason; hide holds; click a row to mark its candle on the chart), **Fills** lists simulated executions, and **History** reopens saved runs.
+- **Settings** (gear icon):
+  - **Model & API** adds providers, API keys (kept in the system credential store), and the default model. It is the Ant Code app's settings panel, writing the same `~/.ant/settings.json` the agent reads, so a provider set up in either app works in both. Only in the desktop app.
+  - **Trading defaults** sets the agent panel's starting values, saved on this computer.
+  - **Appearance** chooses light, dark or system theme; **About** shows the version and where runs are saved.
 
 Runs are saved to the app data directory (`~/Library/Application Support/th.justlabs.ant-trader/runs/` on macOS) and never overwritten.
 
@@ -69,7 +73,7 @@ desktop/
   src/app.tsx       Trading layout: ticker, chart, blotter, agent and account panels
   src/trader/       Chart, agent panel, account, blotter tables, transport
   src/components/   Ant Code UI kit (shadcn)
-  src-tauri/        Native window and commands (run, cancel, list and load runs)
+  src-tauri/        Native window and commands (run, cancel, runs, model settings)
 src/agent/chat.rs   Questions about a saved run (CLI `ask`; not in the desktop app)
 src/runs.rs         Run history folder
 ```

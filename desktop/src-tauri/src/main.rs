@@ -5,6 +5,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod settings_ui;
+
 use ant_core::CancellationToken;
 use ant_trader::{
     agent::{
@@ -110,6 +112,12 @@ async fn drive_agent(
     Ok(AgentJournal::new(snapshot, run))
 }
 
+/// Where saved runs are kept, for Settings › About.
+#[tauri::command]
+fn runs_folder(app: AppHandle) -> Result<String, String> {
+    Ok(runs_dir(&app)?.display().to_string())
+}
+
 #[tauri::command]
 fn cancel_agent(running: State<'_, AgentRun>) {
     if let Some(token) = running.0.lock().ok().and_then(|slot| slot.clone()) {
@@ -125,6 +133,14 @@ fn main() {
             load_run,
             run_agent,
             cancel_agent,
+            runs_folder,
+            settings_ui::settings_get,
+            settings_ui::settings_put,
+            settings_ui::settings_test,
+            settings_ui::provider_save,
+            settings_ui::provider_remove,
+            settings_ui::provider_key_remove,
+            settings_ui::models_list,
         ])
         .run(tauri::generate_context!())
         .expect("could not launch Ant Trader");

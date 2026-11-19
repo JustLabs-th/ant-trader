@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CandlestickChart, Moon, Sun, X } from 'lucide-react';
+import { CandlestickChart, Moon, Settings, Sun, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -10,7 +10,9 @@ import { DecisionsTable, FillsTable, HistoryTable } from '@/trader/blotter';
 import { listRuns, loadRun, runAgent } from '@/trader/bridge';
 import { number } from '@/trader/format';
 import { PriceChart } from '@/trader/price-chart';
-import { defaultForm, toRequest, type RunForm } from '@/trader/run-form';
+import { loadDefaults } from '@/trader/defaults';
+import { toRequest, type RunForm } from '@/trader/run-form';
+import { SettingsDialog } from '@/trader/settings-dialog';
 import type {
   AgentJournal,
   AgentRequest,
@@ -89,7 +91,8 @@ function workspace(live: LiveRun | null, journal: AgentJournal | undefined): Wor
 
 export function App() {
   const theme = useTheme();
-  const [form, setForm] = useState<RunForm>(defaultForm);
+  const [form, setForm] = useState<RunForm>(loadDefaults);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [runs, setRuns] = useState<RunEntry[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [journals, setJournals] = useState<Record<string, AgentJournal>>({});
@@ -234,6 +237,14 @@ export function App() {
             >
               {dark ? <Sun /> : <Moon />}
             </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings />
+            </Button>
           </div>
         </header>
         {error && (
@@ -363,6 +374,18 @@ export function App() {
           </aside>
         </div>
       </div>
+      {settingsOpen && (
+        <SettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          theme={theme.mode}
+          onSetTheme={theme.choose}
+          defaults={loadDefaults()}
+          onDefaultsSaved={(next) => {
+            if (!live) setForm(next);
+          }}
+        />
+      )}
     </TooltipProvider>
   );
 }
