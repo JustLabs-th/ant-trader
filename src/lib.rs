@@ -1,13 +1,21 @@
 //! Single-pair historical replay for a long-only EMA crossover strategy.
 
-#[derive(Clone, Copy, Debug)]
+pub mod agent;
+pub mod journal;
+pub mod market;
+pub mod runs;
+pub mod session;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize)]
 pub struct Candle {
     pub closed_at_ms: u64,
     pub open: f64,
     pub close: f64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Strategy {
     pub version: String,
     pub fast_period: usize,
@@ -17,13 +25,15 @@ pub struct Strategy {
     pub slippage_bps: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Side {
     Buy,
     Sell,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "reason", content = "side", rename_all = "snake_case")]
 pub enum Decision {
     Warmup,
     NoCross,
@@ -32,7 +42,7 @@ pub enum Decision {
     Signal(Side),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct Evaluation {
     pub closed_at_ms: u64,
     pub previous_fast_ema: Option<f64>,
@@ -42,7 +52,8 @@ pub struct Evaluation {
     pub decision: Decision,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
 pub enum Execution {
     Filled {
         side: Side,
@@ -59,7 +70,7 @@ pub enum Execution {
     },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct Replay {
     pub strategy: Strategy,
     pub evaluations: Vec<Evaluation>,
@@ -78,6 +89,24 @@ pub enum ReplayError {
     NonIncreasingTime(usize),
     NumericOverflow,
 }
+
+impl std::fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidStrategy => write!(f, "invalid strategy configuration"),
+            Self::InvalidStartingCash => write!(f, "starting cash must be finite and nonnegative"),
+            Self::InvalidCandle(index) => write!(f, "invalid candle at index {index}"),
+            Self::NonIncreasingTime(index) => {
+                write!(f, "candle time does not increase at index {index}")
+            }
+            Self::NumericOverflow => {
+                write!(f, "replay arithmetic exceeded the supported numeric range")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ReplayError {}
 
 fn ema(previous: Option<f64>, close: f64, period: usize) -> f64 {
     previous.map_or(close, |value| {
@@ -118,8 +147,10 @@ pub fn replay(
     let mut slow_ema = None;
 
     for (index, candle) in candles.iter().enumerate() {
-        if !candle.open.is_finite() || !candle.close.is_finite()
-            || candle.open <= 0.0 || candle.close <= 0.0
+        if !candle.open.is_finite()
+            || !candle.close.is_finite()
+            || candle.open <= 0.0
+            || candle.close <= 0.0
         {
             return Err(ReplayError::InvalidCandle(index));
         }
@@ -161,8 +192,11 @@ pub fn replay(
                     (price, amount, fee)
                 }
             };
-            if !price.is_finite() || price <= 0.0 || !amount.is_finite()
-                || !fee.is_finite() || !cash.is_finite()
+            if !price.is_finite()
+                || price <= 0.0
+                || !amount.is_finite()
+                || !fee.is_finite()
+                || !cash.is_finite()
             {
                 return Err(ReplayError::NumericOverflow);
             }
@@ -185,12 +219,20 @@ pub fn replay(
             (Some(previous_fast), Some(previous_slow))
                 if previous_fast <= previous_slow && fast > slow =>
             {
-                if quantity > 0.0 { Decision::AlreadyLong } else { Decision::Signal(Side::Buy) }
+                if quantity > 0.0 {
+                    Decision::AlreadyLong
+                } else {
+                    Decision::Signal(Side::Buy)
+                }
             }
             (Some(previous_fast), Some(previous_slow))
                 if previous_fast >= previous_slow && fast < slow =>
             {
-                if quantity > 0.0 { Decision::Signal(Side::Sell) } else { Decision::AlreadyFlat }
+                if quantity > 0.0 {
+                    Decision::Signal(Side::Sell)
+                } else {
+                    Decision::AlreadyFlat
+                }
             }
             _ => Decision::NoCross,
         };
@@ -213,5 +255,13 @@ pub fn replay(
     if !equity.is_finite() {
         return Err(ReplayError::NumericOverflow);
     }
-    Ok(Replay { strategy, evaluations, executions, pending_signal: pending, cash, quantity, equity })
+    Ok(Replay {
+        strategy,
+        evaluations,
+        executions,
+        pending_signal: pending,
+        cash,
+        quantity,
+        equity,
+    })
 }
