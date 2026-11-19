@@ -111,8 +111,3 @@ export interface RunEntry {
   equity: number;
   saved_ms: number;
 }
-
-export type ChatEvent =
-  | { type: 'delta'; text: string }
-  | { type: 'tool'; name: string; summary: string }
-  | { type: 'done'; text: string };

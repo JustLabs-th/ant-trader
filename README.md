@@ -33,7 +33,7 @@ Continuous market streaming and ongoing paper sessions are pending. The applicat
 
 ## Desktop UI
 
-The desktop app is a Tauri 2 window built from the [Ant Code app's](https://github.com/JustLabs-th/ant-core/tree/main/app) UI: React, Tailwind CSS 4 and shadcn/ui (Base UI). Its chat view became the trader window. Install Node.js 22.12+, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS, then run:
+The desktop app is a Tauri 2 trading terminal built with the [Ant Code app's](https://github.com/JustLabs-th/ant-core/tree/main/app) UI kit: React, Tailwind CSS 4 and shadcn/ui (Base UI). Install Node.js 22.12+, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS, then run:
 
 ```sh
 cd desktop
@@ -41,10 +41,11 @@ pnpm install
 pnpm desktop
 ```
 
-- **Runs** (left): saved agent runs, newest first, with their P&L. **New run** picks the AI agent or the offline EMA baseline, demo or Binance TH candles, candles, starting cash, max order and max position. **Advanced** holds the model, warmup and context bars, fees, and hiding prices from the model. The dialog shows how many model requests the run makes before you start it.
-- **Main**: the candle chart with EMA 9/21 and simulated fills, above a chat. While a run is in progress, its decisions appear as messages (consecutive holds share one), candles not yet reached are dimmed, and **Stop run** cancels it. A cancelled run is not saved.
-- **Chat**: once a run is saved, ask the agent about it, e.g. why it sold at a certain time or what to change. It answers from the run's journal with read-only tools (`run_summary`, `get_decisions`, `get_decision_context`, `get_candles`) and keeps the conversation for follow-up questions.
-- **Portfolio** (right): equity, P&L, cash, position, fees, fills and limits.
+- **Ticker bar**: pair, timeframe, last price, change, high and low over the loaded candles, the data source and decider, and whether the agent is running.
+- **Chart**: candles with volume, EMA 9/21, BUY/SELL fills, a crosshair and a price axis. Scroll to zoom, drag to pan. While the agent runs, candles it has not reached are dimmed.
+- **Agent** (right, like an order ticket): AI model or EMA baseline, demo or Binance TH candles, candles, cash, max order and max position. **Advanced** holds the model, warmup and context bars, fees, and hiding prices from the model. **Start agent** asks for confirmation with the model request count; **Stop agent** cancels a run, which is then not saved.
+- **Account**: equity, P&L, available cash, position, fills and fees.
+- **Blotter** (bottom): **Decisions** streams the agent's decisions live (side, size, engine result, reason; hide holds; click a row to mark its candle on the chart), **Fills** lists simulated executions, and **History** reopens saved runs.
 
 Runs are saved to the app data directory (`~/Library/Application Support/th.justlabs.ant-trader/runs/` on macOS) and never overwritten.
 
@@ -59,17 +60,17 @@ pnpm tauri build --debug --bundles app
 pnpm dev
 ```
 
-The local preview runs on `http://127.0.0.1:1420`. Its localhost-only development bridge runs the Rust CLI (`agent`, `runs`, `ask`), not a JavaScript trading engine, and keeps runs in the repository's `journals/` folder. Production builds contain no HTTP development bridge.
+The local preview runs on `http://127.0.0.1:1420`. Its localhost-only development bridge runs the Rust CLI (`agent`, `runs`), not a JavaScript trading engine, and keeps runs in the repository's `journals/` folder. Production builds contain no HTTP development bridge.
 
-`desktop/src/components/` holds the copied Ant Code components (`ui/` from shadcn, `chat/` from the Ant Code chat). Ant Trader changes there are small: product names, a configurable placeholder, and an option to hide file attachments. `desktop/src/lib/codex.ts` keeps only the types those components need. The packages come from the public npm registry (`desktop/.npmrc`), not the Ant Code app's private registry.
+`desktop/src/components/ui/` holds the shadcn components copied from the Ant Code app. The packages come from the public npm registry (`desktop/.npmrc`), not the Ant Code app's private registry.
 
 ```text
 desktop/
-  src/app.tsx       Trader window layout
-  src/trader/       Chart, runs sidebar, new-run dialog, portfolio, transport
-  src/components/   Ant Code UI components
-  src-tauri/        Native window and commands (run, cancel, runs, ask)
-src/agent/chat.rs   Questions about a saved run, answered from its journal
+  src/app.tsx       Trading layout: ticker, chart, blotter, agent and account panels
+  src/trader/       Chart, agent panel, account, blotter tables, transport
+  src/components/   Ant Code UI kit (shadcn)
+  src-tauri/        Native window and commands (run, cancel, list and load runs)
+src/agent/chat.rs   Questions about a saved run (CLI `ask`; not in the desktop app)
 src/runs.rs         Run history folder
 ```
 

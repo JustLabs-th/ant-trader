@@ -1,7 +1,7 @@
 // Talks to the Rust side: Tauri commands in the desktop app, or the local
 // development bridge (vite.config.ts) in the browser preview.
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
-import type { AgentJournal, AgentProgress, AgentRequest, ChatEvent, RunEntry } from './types';
+import type { AgentJournal, AgentProgress, AgentRequest, RunEntry } from './types';
 
 async function get<T>(url: string): Promise<T> {
   const response = await fetch(url);
@@ -76,45 +76,4 @@ export async function runAgent(
     onProgress(message);
   }
   throw new Error('The agent stopped without a result.');
-}
-
-/** Asks about a saved run. The desktop app keeps the conversation itself; the
- * browser preview sends it back with each question (`history`). */
-export async function askRun(
-  id: string,
-  question: string,
-  model: string | null,
-  onEvent: (event: ChatEvent) => void,
-  history: { current: unknown[] },
-  signal: AbortSignal,
-): Promise<string> {
-  if (isTauri()) {
-    const channel = new Channel<ChatEvent>();
-    channel.onmessage = onEvent;
-    const stop = () => void invoke('stop_ask');
-    signal.addEventListener('abort', stop, { once: true });
-    try {
-      return await invoke<string>('ask_run', { id, question, model, onEvent: channel });
-    } finally {
-      signal.removeEventListener('abort', stop);
-    }
-  }
-  const response = await fetch('/api/ask', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ run: id, question, model, history: history.current }),
-    signal,
-  });
-  let answer = '';
-  for await (const raw of lines(response)) {
-    const message = raw as
-      ChatEvent | { type: 'error'; error: string } | { type: 'history'; history: unknown[] };
-    if (message.type === 'error') throw new Error(message.error);
-    if (message.type === 'history') history.current = message.history;
-    else {
-      if (message.type === 'done') answer = message.text;
-      onEvent(message);
-    }
-  }
-  return answer;
 }

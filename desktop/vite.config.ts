@@ -37,7 +37,7 @@ function json(response: ServerResponse, status: number, value: unknown) {
 
 /** Pipes a CLI process's JSON lines to the response; an error becomes a final
  * `{"type":"error"}` line. Closing the request stops the process. */
-function stream(response: ServerResponse, args: string[], stdin: string | null, done: () => void) {
+function stream(response: ServerResponse, args: string[], done: () => void) {
   const child = spawn(cli, args, { cwd: root });
   response.setHeader('Content-Type', 'application/x-ndjson');
   let stderr = '';
@@ -48,7 +48,6 @@ function stream(response: ServerResponse, args: string[], stdin: string | null, 
   child.stderr.on('data', (chunk) => {
     stderr = (stderr + chunk).slice(-4000);
   });
-  if (stdin !== null) child.stdin.end(stdin);
   const stop = () => child.kill();
   response.on('close', stop);
   child.on('close', (code) => {
@@ -82,7 +81,6 @@ const guarded =
 // desktop app links. Runs are saved in the repository's `journals/` folder.
 function rustPreview(): Plugin {
   let agentBusy = false;
-  let askBusy = false;
   return {
     name: 'rust-trader-preview',
     configureServer(server) {
@@ -145,23 +143,7 @@ function rustPreview(): Plugin {
           if (!config.anonymize) args.push('--no-anonymize');
           if (input.source === 'synthetic') args.push('--demo');
           agentBusy = true;
-          stream(response, args, null, () => (agentBusy = false));
-        }),
-      );
-
-      server.middlewares.use(
-        '/api/ask',
-        guarded('POST', async (request, response) => {
-          if (askBusy) return json(response, 409, { error: 'The agent is already answering.' });
-          const input = await body(request);
-          const args = ['ask', '--run', String(input.run)];
-          if (input.model) args.push('--model', String(input.model).slice(0, 100));
-          const stdin = JSON.stringify({
-            question: String(input.question),
-            history: input.history ?? [],
-          });
-          askBusy = true;
-          stream(response, args, stdin, () => (askBusy = false));
+          stream(response, args, () => (agentBusy = false));
         }),
       );
     },

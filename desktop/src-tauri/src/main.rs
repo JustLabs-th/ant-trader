@@ -1,7 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
-    collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -9,9 +8,7 @@ use std::{
 use ant_core::CancellationToken;
 use ant_trader::{
     agent::{
-        self,
-        chat::{ChatEvent, RunChat},
-        AgentJournal, AgentRequest, Progress,
+        self, AgentJournal, AgentRequest, Progress,
     },
     runs,
 };
@@ -21,14 +18,6 @@ use tauri::{ipc::Channel, AppHandle, Manager, State};
 /// Cancels the agent run in progress, if any.
 #[derive(Default)]
 struct AgentRun(Mutex<Option<CancellationToken>>);
-
-/// Conversations about saved runs, kept for follow-up questions, and the
-/// answer in progress.
-#[derive(Default)]
-struct Chats {
-    open: Mutex<HashMap<String, Arc<tokio::sync::Mutex<RunChat>>>>,
-    answering: Mutex<Option<CancellationToken>>,
-}
 
 fn runs_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("runs"))
@@ -128,76 +117,14 @@ fn cancel_agent(running: State<'_, AgentRun>) {
     }
 }
 
-/// Asks the agent about a saved run; the answer streams to `on_event`.
-/// Follow-up questions about the same run keep the conversation.
-#[tauri::command]
-async fn ask_run(
-    id: String,
-    question: String,
-    model: Option<String>,
-    on_event: Channel<Value>,
-    app: AppHandle,
-    chats: State<'_, Chats>,
-) -> Result<String, String> {
-    if question.trim().is_empty() {
-        return Err("type a question".into());
-    }
-    let existing = chats
-        .open
-        .lock()
-        .map_err(|_| "chat state is unavailable")?
-        .get(&id)
-        .cloned();
-    let chat = match existing {
-        Some(chat) => chat,
-        None => {
-            let dir = runs_dir(&app)?;
-            let run = id.clone();
-            let (client, model, journal) = blocking(move || {
-                let journal = runs::load(&dir, &run)?;
-                let (client, model) = agent::llm::client_from_ant_settings(model)?;
-                Ok((client, model, journal))
-            })
-            .await?;
-            let chat = Arc::new(tokio::sync::Mutex::new(RunChat::new(client, model, journal)));
-            chats
-                .open
-                .lock()
-                .map_err(|_| "chat state is unavailable")?
-                .insert(id, Arc::clone(&chat));
-            chat
-        }
-    };
-    let cancel = CancellationToken::new();
-    *chats.answering.lock().map_err(|_| "chat state is unavailable")? = Some(cancel.clone());
-    let mut on_chat_event = move |event: ChatEvent| {
-        let _ = on_event.send(json!(event));
-    };
-    let answer = chat.lock().await.ask(&question, &mut on_chat_event, &cancel).await;
-    if let Ok(mut slot) = chats.answering.lock() {
-        *slot = None;
-    }
-    answer.map_err(message)
-}
-
-#[tauri::command]
-fn stop_ask(chats: State<'_, Chats>) {
-    if let Some(token) = chats.answering.lock().ok().and_then(|slot| slot.clone()) {
-        token.cancel();
-    }
-}
-
 fn main() {
     tauri::Builder::default()
         .manage(AgentRun::default())
-        .manage(Chats::default())
         .invoke_handler(tauri::generate_handler![
             list_runs,
             load_run,
             run_agent,
             cancel_agent,
-            ask_run,
-            stop_ask
         ])
         .run(tauri::generate_context!())
         .expect("could not launch Ant Trader");
